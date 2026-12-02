@@ -50,6 +50,7 @@ export type ManualMcpRegistration = {
   status: ManualMcpStatus;
   invocation: ManualMcpInvocationInspection;
   autoMigrationEligible: boolean;
+  lacksClaudeConfigDirForwarding?: boolean;
 };
 
 export type SetupDetection = {
@@ -197,6 +198,7 @@ export function buildCodexMcpToml(
     ...(withOpenRouter ? ["OPENROUTER_API_KEY"] : []),
     "ANTHROPIC_API_KEY",
     "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CONFIG_DIR",
   ];
   return [
     "[mcp_servers.kyoso]",
@@ -382,7 +384,21 @@ async function ensureCodexMcp(context: SetupContext): Promise<StepResult> {
     context.home,
   );
   if (existing) {
-    return ensureExistingCodexMcp(context, current, existing);
+    const result = await ensureExistingCodexMcp(context, current, existing);
+    if (
+      existing.status === "enabled" &&
+      existing.lacksClaudeConfigDirForwarding &&
+      (existing.invocation.kind === "current" ||
+        existing.invocation.kind === "legacy")
+    ) {
+      result.detail = [
+        result.detail,
+        'To use a launcher-set CLAUDE_CONFIG_DIR, add "CLAUDE_CONFIG_DIR" to env_vars in [mcp_servers.kyoso] (create env_vars if absent), then restart Codex. Setup did not edit the environment settings.',
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }
+    return result;
   }
   const appendSafety = inspectCodexAppendSafety(
     current,
@@ -1201,12 +1217,21 @@ function inspectCodexMcpContent(
       });
     }
     if (!("kyoso" in parsed.mcp_servers)) return undefined;
-    return manualMcpRegistration({
-      path,
-      scope: "codex-global",
-      status: mcpEntryStatus(parsed.mcp_servers.kyoso),
-      value: parsed.mcp_servers.kyoso,
-    });
+    const value = parsed.mcp_servers.kyoso;
+    return {
+      ...manualMcpRegistration({
+        path,
+        scope: "codex-global",
+        status: mcpEntryStatus(value),
+        value,
+      }),
+      lacksClaudeConfigDirForwarding:
+        isRecord(value) &&
+        !(
+          Array.isArray(value.env_vars) &&
+          value.env_vars.includes("CLAUDE_CONFIG_DIR")
+        ),
+    };
   } catch {
     return manualMcpRegistration({
       path,

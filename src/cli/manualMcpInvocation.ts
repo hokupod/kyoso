@@ -35,6 +35,7 @@ const GENERATED_MCP_ENV_VAR_NAMES = new Set([
   "OPENROUTER_API_KEY",
   "ANTHROPIC_API_KEY",
   "CLAUDE_CODE_OAUTH_TOKEN",
+  "CLAUDE_CONFIG_DIR",
 ]);
 
 export function inspectManualMcpInvocation(

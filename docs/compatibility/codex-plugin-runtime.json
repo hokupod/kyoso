@@ -48,7 +48,8 @@
           "CODEX_ACCESS_TOKEN",
           "OPENROUTER_API_KEY",
           "ANTHROPIC_API_KEY",
-          "CLAUDE_CODE_OAUTH_TOKEN"
+          "CLAUDE_CODE_OAUTH_TOKEN",
+          "CLAUDE_CONFIG_DIR"
         ],
         "cwd": null,
         "startupTimeoutSec": 20,
@@ -65,7 +66,8 @@
           "CODEX_ACCESS_TOKEN",
           "OPENROUTER_API_KEY",
           "ANTHROPIC_API_KEY",
-          "CLAUDE_CODE_OAUTH_TOKEN"
+          "CLAUDE_CODE_OAUTH_TOKEN",
+          "CLAUDE_CONFIG_DIR"
         ],
         "cwd": null,
         "startupTimeoutSec": 20,
@@ -104,6 +106,7 @@
       "cwdIsWorkspace": true,
       "homeInherited": true,
       "codexHomeForwarded": true,
+      "claudeConfigDirForwarded": true,
       "tempDirectoryInherited": true,
       "pathInherited": true,
       "allowlistedEnvForwarded": {
@@ -124,20 +127,20 @@
   "probes": [
     {
       "codexVersion": "0.144.0-alpha.4",
-      "verifiedAt": "2026-07-19",
+      "verifiedAt": "2026-12-02",
       "os": {
         "platform": "darwin",
-        "release": "25.5.0",
+        "release": "25.6.0",
         "arch": "arm64"
       },
       "fixtureSchemaVersion": 2
     },
     {
       "codexVersion": "0.144.1",
-      "verifiedAt": "2026-07-19",
+      "verifiedAt": "2026-12-02",
       "os": {
         "platform": "darwin",
-        "release": "25.5.0",
+        "release": "25.6.0",
         "arch": "arm64"
       },
       "fixtureSchemaVersion": 2

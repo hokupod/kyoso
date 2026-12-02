@@ -129,7 +129,7 @@ describe("manual MCP invocation classifier", () => {
       inspectManualMcpInvocation({
         command: "bunx",
         args: ["--package", "@kyo-so/cli", "kyoso", "mcp"],
-        env_vars: ["OPENAI_API_KEY", "CODEX_ACCESS_TOKEN"],
+        env_vars: ["OPENAI_API_KEY", "CODEX_ACCESS_TOKEN", "CLAUDE_CONFIG_DIR"],
       }).kind,
     ).toBe("current");
   });

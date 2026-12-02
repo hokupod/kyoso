@@ -197,6 +197,7 @@ export function buildCodexMcpToml(
     ...(withOpenRouter ? ["OPENROUTER_API_KEY"] : []),
     "ANTHROPIC_API_KEY",
     "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CONFIG_DIR",
   ];
   return [
     "[mcp_servers.kyoso]",

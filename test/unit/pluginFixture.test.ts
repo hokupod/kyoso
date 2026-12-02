@@ -141,6 +141,7 @@ describe("Codex Plugin fixture", () => {
           "OPENROUTER_API_KEY",
           "ANTHROPIC_API_KEY",
           "CLAUDE_CODE_OAUTH_TOKEN",
+          "CLAUDE_CONFIG_DIR",
         ],
         startup_timeout_sec: 20,
         tool_timeout_sec: 2160,

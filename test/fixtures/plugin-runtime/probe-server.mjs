@@ -8,6 +8,7 @@ if (!outputPath) {
 const observedKeys = [
   "HOME",
   "CODEX_HOME",
+  "CLAUDE_CONFIG_DIR",
   "TMPDIR",
   "PATH",
   "OPENAI_API_KEY",

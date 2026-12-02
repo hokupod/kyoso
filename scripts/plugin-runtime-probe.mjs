@@ -38,6 +38,7 @@ const probeRoot = mkdtempSync(join(tmpdir(), "kyoso-plugin-runtime-"));
 const marketplaceRoot = join(probeRoot, "marketplace");
 const home = join(probeRoot, "home");
 const codexHome = join(probeRoot, "codex-home");
+const claudeConfigDir = join(probeRoot, "claude-config");
 const workspace = join(probeRoot, "workspace");
 const tempDirectory = join(probeRoot, "tmp");
 const pathSentinel = join(probeRoot, "path-sentinel");
@@ -415,6 +416,7 @@ function probeEnvironment() {
     ...fakeSecrets,
     HOME: home,
     CODEX_HOME: codexHome,
+    CLAUDE_CONFIG_DIR: claudeConfigDir,
     TMPDIR: tempDirectory,
     PATH: [
       pathSentinel,
@@ -543,6 +545,7 @@ function summarizeEnvironment(observation) {
     cwdIsWorkspace: observation.cwd === realpathSync(workspace),
     homeInherited: observedEnv.HOME === home,
     codexHomeForwarded: observedEnv.CODEX_HOME === codexHome,
+    claudeConfigDirForwarded: observedEnv.CLAUDE_CONFIG_DIR === claudeConfigDir,
     tempDirectoryInherited: observedEnv.TMPDIR === tempDirectory,
     pathInherited: observedEnv.PATH?.split(delimiter).includes(pathSentinel),
     allowlistedEnvForwarded: Object.fromEntries(

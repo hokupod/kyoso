@@ -46,6 +46,7 @@ export const PLUGIN_RUNTIME_EXPECTED_CONTRACT = {
         "OPENROUTER_API_KEY",
         "ANTHROPIC_API_KEY",
         "CLAUDE_CODE_OAUTH_TOKEN",
+        "CLAUDE_CONFIG_DIR",
       ],
       cwd: null,
       startupTimeoutSec: 20,
@@ -63,6 +64,7 @@ export const PLUGIN_RUNTIME_EXPECTED_CONTRACT = {
         "OPENROUTER_API_KEY",
         "ANTHROPIC_API_KEY",
         "CLAUDE_CODE_OAUTH_TOKEN",
+        "CLAUDE_CONFIG_DIR",
       ],
       cwd: null,
       startupTimeoutSec: 20,
@@ -101,6 +103,7 @@ export const PLUGIN_RUNTIME_EXPECTED_CONTRACT = {
     cwdIsWorkspace: true,
     homeInherited: true,
     codexHomeForwarded: true,
+    claudeConfigDirForwarded: true,
     tempDirectoryInherited: true,
     pathInherited: true,
     allowlistedEnvForwarded: {

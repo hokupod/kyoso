@@ -185,6 +185,34 @@ describe("setup", () => {
     });
   });
 
+  test("guides existing Codex MCP setups missing Claude profile forwarding without editing them", async () => {
+    const { cwd, home } = await setupTempDirs("kyoso-setup-existing-profile-");
+    const codexHome = join(cwd, "codex-state");
+    const configPath = join(codexHome, "config.toml");
+    const current = buildCodexMcpToml(commandForRunner("npx"));
+    await mkdir(codexHome, { recursive: true });
+
+    for (const config of [
+      current.replace(', "CLAUDE_CONFIG_DIR"', ""),
+      current.replace(/^env_vars = .*\n/m, ""),
+      current,
+    ]) {
+      await writeFile(configPath, config, "utf8");
+      const output = await runSetup({
+        cwd,
+        client: "codex",
+        write: true,
+        global: false,
+        env: { HOME: home, CODEX_HOME: codexHome },
+      });
+      expect(output).toContain("Codex MCP: skipped");
+      expect(output.includes('add "CLAUDE_CONFIG_DIR" to env_vars')).toBe(
+        !config.includes("CLAUDE_CONFIG_DIR"),
+      );
+      expect(await readFile(configPath, "utf8")).toBe(config);
+    }
+  });
+
   test("keeps disabled manual MCP entries and explains how to re-enable them", async () => {
     const { cwd, home } = await setupTempDirs("kyoso-setup-disabled-mcp-");
     const codexHome = join(cwd, "codex-state");

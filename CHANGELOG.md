@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-02
+
+### Changed
+
+- Forward `CLAUDE_CONFIG_DIR` from the Codex plugin and newly generated
+  manual Codex MCP registrations. Setup keeps existing manual registrations
+  intact and explains how to opt in when the launcher sets that variable.
+- Update the ACP SDK and the default Codex ACP adapter to `2.12.0` and
+  `2.12.1`, respectively.
+- Keep both Marketplace plugins at `0.7.33` with MCP and Skill fallbacks
+  pinned to the published `@kyo-so/cli@0.16.24`. Promotion to this CLI
+  release follows verified npm publication.
+
 ## [0.16.24] - 2026-11-25
 
 ### Changed

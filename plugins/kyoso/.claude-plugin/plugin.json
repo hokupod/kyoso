@@ -9,12 +9,7 @@
   "homepage": "https://github.com/hokupod/kyoso",
   "repository": "https://github.com/hokupod/kyoso",
   "license": "AGPL-3.0-or-later",
-  "keywords": [
-    "review",
-    "multi-agent",
-    "codex",
-    "claude"
-  ],
+  "keywords": ["review", "multi-agent", "codex", "claude"],
   "skills": "./skills/",
   "mcpServers": {
     "kyoso": {

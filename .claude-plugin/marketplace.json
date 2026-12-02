@@ -17,12 +17,7 @@
         "name": "hokupod"
       },
       "category": "development",
-      "keywords": [
-        "review",
-        "multi-agent",
-        "codex",
-        "claude"
-      ]
+      "keywords": ["review", "multi-agent", "codex", "claude"]
     }
   ]
 }

@@ -3,9 +3,9 @@
   "minimumSupportedCodexVersion": "0.144.0-alpha.4",
   "expectedContract": {
     "distribution": {
-      "pluginVersion": "0.7.32",
+      "pluginVersion": "0.7.33",
       "mcpCommand": "npx",
-      "mcpPackagePin": "@kyo-so/cli@0.16.23",
+      "mcpPackagePin": "@kyo-so/cli@0.16.24",
       "mcpExecutable": "kyoso"
     },
     "marketplace": {
@@ -40,7 +40,10 @@
       "default": {
         "enabled": true,
         "command": "$NODE",
-        "args": ["$PROBE_SERVER", "$OBSERVATION"],
+        "args": [
+          "$PROBE_SERVER",
+          "$OBSERVATION"
+        ],
         "envVars": [
           "OPENAI_API_KEY",
           "CODEX_API_KEY",
@@ -57,7 +60,10 @@
       "pluginOverride": {
         "enabled": false,
         "command": "$NODE",
-        "args": ["$PROBE_SERVER", "$OBSERVATION"],
+        "args": [
+          "$PROBE_SERVER",
+          "$OBSERVATION"
+        ],
         "envVars": [
           "OPENAI_API_KEY",
           "CODEX_API_KEY",
@@ -74,7 +80,9 @@
       "manualOverride": {
         "enabled": true,
         "command": "manual-kyoso",
-        "args": ["mcp"],
+        "args": [
+          "mcp"
+        ],
         "envVars": [],
         "cwd": null,
         "startupTimeoutSec": null,
@@ -84,7 +92,9 @@
     "appServer": {
       "default": {
         "serverFound": true,
-        "toolNames": ["probe_environment"],
+        "toolNames": [
+          "probe_environment"
+        ],
         "authStatus": "unsupported",
         "skillFound": false,
         "skillEnabled": null,

@@ -1,6 +1,6 @@
 {
   "name": "kyoso",
-  "version": "0.7.32",
+  "version": "0.7.33",
   "description": "Multi-agent review gates powered by Codex and Claude.",
   "author": {
     "name": "hokupod",
@@ -9,7 +9,12 @@
   "homepage": "https://github.com/hokupod/kyoso",
   "repository": "https://github.com/hokupod/kyoso",
   "license": "AGPL-3.0-or-later",
-  "keywords": ["review", "multi-agent", "codex", "claude"],
+  "keywords": [
+    "review",
+    "multi-agent",
+    "codex",
+    "claude"
+  ],
   "skills": "./skills/",
   "mcpServers": "./.codex-plugin/mcp.json",
   "interface": {
@@ -18,7 +23,9 @@
     "longDescription": "Run review-only plan, security, and diff gates through Codex and Claude.",
     "developerName": "hokupod",
     "category": "Engineering",
-    "capabilities": ["Read"],
+    "capabilities": [
+      "Read"
+    ],
     "websiteUrl": "https://github.com/hokupod/kyoso",
     "composerIcon": "./assets/kyoso-icon.png",
     "logo": "./assets/kyoso-icon.png"

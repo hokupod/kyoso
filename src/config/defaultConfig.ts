@@ -23,7 +23,7 @@ export const defaultConfig: KyosoConfigInput = {
       command: "npx",
       // Pinned on purpose: adapters are fetched at runtime on user machines,
       // so updates must go through a deliberate kyoso release.
-      args: ["-y", "@agentclientprotocol/codex-acp@2.12.1"],
+      args: ["-y", "@agentclientprotocol/codex-acp@2.13.0"],
       role: "implementation_reviewer",
       timeoutMs: DEFAULT_AGENT_TIMEOUT_MS,
       allowProjectProvider: [],

@@ -12,9 +12,9 @@ export const MINIMUM_SUPPORTED_CODEX_VERSION = "0.144.0-alpha.4";
 
 export const PLUGIN_RUNTIME_EXPECTED_CONTRACT = {
   distribution: {
-    pluginVersion: "0.7.34",
+    pluginVersion: "0.7.35",
     mcpCommand: "npx",
-    mcpPackagePin: "@kyo-so/cli@0.17.0",
+    mcpPackagePin: "@kyo-so/cli@0.17.1",
     mcpExecutable: "kyoso",
   },
   marketplace: {

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-16
+
+### Changed
+
+- Update the ACP SDK to `2.15.0`. Keep the default Codex ACP adapter at
+  `2.12.1`, the version shipped in 0.17.0, to preserve the verified retry
+  behavior when a Responses stream closes early.
+- Keep both Marketplace plugins at `0.7.34` with MCP and Skill fallbacks
+  pinned to the published `@kyo-so/cli@0.17.0`.
+
 ## [0.17.0] - 2026-12-02
 
 ### Changed

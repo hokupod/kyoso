@@ -30,7 +30,7 @@ jobs:
           bun-version: "1.5.0"
 
       - name: Install safe-chain
-        run: npm install -g @aikidosec/safe-chain@1.5.31
+        run: npm install -g @aikidosec/safe-chain@1.5.32
 
       - name: Setup safe-chain shims
         run: safe-chain setup-ci

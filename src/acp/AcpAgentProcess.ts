@@ -41,6 +41,7 @@ import {
 import { parseCodexRetryUpdate } from "./codexRetryUpdate.js";
 import { normalizeAgentOutput, parseAgentOutputStrict } from "./normalize.js";
 
+const SESSION_CLOSE_TIMEOUT_MS = 250;
 const DEFAULT_PROGRESS_HEARTBEAT_MS = 15_000;
 const ACTIVITY_PROGRESS_THROTTLE_MS = 3_000;
 
@@ -264,7 +265,9 @@ async function runSubprocessAgent(
       });
     });
 
-    runAcpClientWorkflow(
+    // connectWith can reject on transport EOF during close, after the turn settled.
+    const review = Promise.withResolvers<AcpWorkflowResult>();
+    void runAcpClientWorkflow(
       child,
       input,
       abortController,
@@ -274,7 +277,14 @@ async function runSubprocessAgent(
       (cancel) => {
         cancelSession = cancel;
       },
+      review,
     )
+      .catch(review.reject)
+      .finally(() => {
+        void terminate();
+      });
+
+    void review.promise
       .then(
         ({
           rawText,
@@ -435,9 +445,6 @@ async function runSubprocessAgent(
               ? { code: "AGENT_MODE_UNAVAILABLE", message: error.message }
               : buildAgentFailure(failureText, "Agent process failed."),
         });
-      })
-      .finally(() => {
-        void terminate();
       });
 
     child.on("close", (code) => {
@@ -456,15 +463,7 @@ async function runSubprocessAgent(
   });
 }
 
-async function runAcpClientWorkflow(
-  child: ReturnType<typeof spawn>,
-  input: AgentRunInput,
-  abortController: AbortController,
-  configOption: { configId: string; value: string } | undefined,
-  ephemeral: boolean,
-  launchExecutionIdentity: ModelExecutionIdentity,
-  onSessionReady: (cancel: () => void) => void,
-): Promise<{
+type AcpWorkflowResult = {
   rawText: string;
   warnings: string[];
   usage?: ModelTokenUsage;
@@ -478,7 +477,23 @@ async function runAcpClientWorkflow(
   lastAcpUpdateAt?: string;
   stopReason: string;
   executionIdentity: ModelExecutionIdentity;
-}> {
+};
+
+type AcpWorkflowResolvers = {
+  resolve: (result: AcpWorkflowResult) => void;
+  reject: (reason?: unknown) => void;
+};
+
+async function runAcpClientWorkflow(
+  child: ReturnType<typeof spawn>,
+  input: AgentRunInput,
+  abortController: AbortController,
+  configOption: { configId: string; value: string } | undefined,
+  ephemeral: boolean,
+  launchExecutionIdentity: ModelExecutionIdentity,
+  onSessionReady: (cancel: () => void) => void,
+  review: AcpWorkflowResolvers,
+): Promise<void> {
   if (!child.stdin || !child.stdout) {
     throw new Error("Agent process did not expose stdio streams.");
   }
@@ -567,7 +582,12 @@ async function runAcpClientWorkflow(
               {
                 sessionId: session.sessionId,
               },
-              { cancellationSignal: abortController.signal },
+              {
+                cancellationSignal: AbortSignal.timeout(
+                  SESSION_CLOSE_TIMEOUT_MS,
+                ),
+                stopWaitingOnCancel: true,
+              },
             );
         }
         const cancelSession = (): void => {
@@ -872,6 +892,7 @@ async function runAcpClientWorkflow(
           input.signal?.removeEventListener("abort", stopHeartbeat);
         }
       })
+      .then(review.resolve, review.reject)
       .finally(() => closeSession?.().catch(() => undefined));
   });
 }

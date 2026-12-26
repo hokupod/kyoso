@@ -88,6 +88,12 @@ const app = agent({ name: "kyoso-fake-acp-agent" })
   })
   .onRequest(methods.agent.session.close, (ctx) => {
     recordProtocolEvent("session/close", ctx.params);
+    const closeMode = process.env.FAKE_ACP_CLOSE_MODE;
+    if (closeMode === "hang") return new Promise(() => {});
+    if (closeMode === "disconnect") process.exit(0);
+    if (closeMode === "reject") {
+      throw RequestError.invalidRequest(undefined, "fake close was rejected");
+    }
     return {};
   })
   .onRequest(methods.agent.session.setMode, async (ctx) => {
@@ -120,6 +126,8 @@ const app = agent({ name: "kyoso-fake-acp-agent" })
   })
   .onRequest(methods.agent.session.prompt, async (ctx) => {
     recordSetupEvent("prompt");
+    const releaseAt = Number(process.env.FAKE_ACP_PROMPT_RELEASE_AT);
+    if (releaseAt > Date.now()) await Bun.sleep(releaseAt - Date.now());
     if (process.env.FAKE_ACP_REQUIRE_MANUAL === "1" && !manualAcknowledged) {
       throw RequestError.invalidRequest({ policy: "Manual mode required" });
     }

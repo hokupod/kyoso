@@ -689,7 +689,11 @@ async function runAcpClientWorkflow(
                   accumulator.metrics(),
                 );
               }
-              const usage = normalizeUsage(message.response.usage);
+              const usage = normalizeUsage(
+                "usage" in message.response
+                  ? message.response.usage
+                  : undefined,
+              );
               return {
                 rawText: accumulator.finalRawText(),
                 warnings,

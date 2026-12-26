@@ -39,15 +39,36 @@ if (mode === "oversized_ndjson_line") {
 const app = agent({ name: "kyoso-fake-acp-agent" })
   .onRequest(methods.agent.initialize, () => {
     initialized = true;
+    const markers: Record<string, unknown> = {
+      supported: {},
+      malformed: true,
+      nonempty: { enabled: true },
+      array: [],
+    };
+    const marker = markers[process.env.FAKE_ACP_EPHEMERAL_CAPABILITY ?? ""];
     return {
       protocolVersion: PROTOCOL_VERSION,
-      agentCapabilities: { loadSession: false },
+      agentCapabilities: {
+        loadSession: false,
+        ...(marker === undefined
+          ? {}
+          : {
+              sessionCapabilities: { close: {}, _meta: { ephemeral: marker } },
+            }),
+      },
       authMethods: [],
     };
   })
-  .onRequest(methods.agent.session.new, () => {
+  .onRequest(methods.agent.session.new, (ctx) => {
     if (!initialized) {
       throw RequestError.internalError({ details: "Not initialized" });
+    }
+    recordProtocolEvent("session/new", ctx.params);
+    if (process.env.FAKE_ACP_NEW_ERROR === "invalid_request") {
+      throw RequestError.invalidRequest(
+        undefined,
+        "Codex did not create an ephemeral session.",
+      );
     }
     return {
       sessionId: "fake-session",
@@ -64,6 +85,16 @@ const app = agent({ name: "kyoso-fake-acp-agent" })
             },
           }),
     };
+  })
+  .onRequest(methods.agent.session.close, (ctx) => {
+    recordProtocolEvent("session/close", ctx.params);
+    const closeMode = process.env.FAKE_ACP_CLOSE_MODE;
+    if (closeMode === "hang") return new Promise(() => {});
+    if (closeMode === "disconnect") process.exit(0);
+    if (closeMode === "reject") {
+      throw RequestError.invalidRequest(undefined, "fake close was rejected");
+    }
+    return {};
   })
   .onRequest(methods.agent.session.setMode, async (ctx) => {
     recordSetupEvent(`mode-request:${ctx.params.modeId}`);
@@ -95,6 +126,8 @@ const app = agent({ name: "kyoso-fake-acp-agent" })
   })
   .onRequest(methods.agent.session.prompt, async (ctx) => {
     recordSetupEvent("prompt");
+    const releaseAt = Number(process.env.FAKE_ACP_PROMPT_RELEASE_AT);
+    if (releaseAt > Date.now()) await Bun.sleep(releaseAt - Date.now());
     if (process.env.FAKE_ACP_REQUIRE_MANUAL === "1" && !manualAcknowledged) {
       throw RequestError.invalidRequest({ policy: "Manual mode required" });
     }
@@ -492,6 +525,12 @@ function recordSetupEvent(event: string): void {
   if (process.env.FAKE_ACP_SETUP_EVENTS_FILE) {
     appendFileSync(process.env.FAKE_ACP_SETUP_EVENTS_FILE, `${event}\n`);
   }
+}
+
+function recordProtocolEvent(method: string, params: unknown): void {
+  const path = process.env.FAKE_ACP_PROTOCOL_EVENTS_FILE;
+  if (!path) return;
+  appendFileSync(path, `${JSON.stringify({ method, params })}\n`);
 }
 
 async function waitForSetupRelease(path: string | undefined): Promise<void> {

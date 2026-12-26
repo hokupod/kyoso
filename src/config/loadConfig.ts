@@ -568,6 +568,13 @@ async function loadProjectTsConfig(input: {
     const userConfig = normalizeConfigTimeUnits(
       await loadUserConfig(canonicalPath, source),
     );
+    const agents = isRecord(userConfig) ? userConfig.agents : undefined;
+    const codex = isRecord(agents) ? agents.codex : undefined;
+    if (isRecord(codex) && Object.hasOwn(codex, "ephemeral")) {
+      throw new Error(
+        `Project config ${requestedPath} sets agents.codex.ephemeral, which is user-global only. Move this setting to ${input.globalConfigPath}.`,
+      );
+    }
     validateExplicitReviewBudgetThresholds(userConfig, input.baseConfig);
     const projectChangesOpenRouterPolicy = projectConfigChangesOpenRouterPolicy(
       userConfig,

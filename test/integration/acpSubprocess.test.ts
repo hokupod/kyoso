@@ -48,6 +48,192 @@ describe("SubprocessAcpAgentManager ACP integration", () => {
     expect(result.normalized?.testsToAdd).toContain("fake ACP subprocess test");
   });
 
+  test.each([
+    ["built-in", undefined, true],
+    ["built-in", false, false],
+    ["old pin", undefined, false],
+    ["old pin", true, true],
+  ] as const)(
+    "Codex %s with ephemeral=%p",
+    async (adapter, ephemeral, requested) => {
+      const cwd = await fakeWorkspace();
+      const eventsPath = join(cwd, "protocol-events.jsonl");
+      const config = kyosoConfigSchema.parse(defaultConfig);
+      const codex = config.agents.codex;
+      if (adapter === "old pin")
+        codex.args = ["-y", "@agentclientprotocol/codex-acp@2.16.0"];
+      codex.ephemeral = ephemeral;
+      codex.env.FAKE_ACP_PROTOCOL_EVENTS_FILE = eventsPath;
+      if (adapter === "built-in")
+        codex.env.FAKE_ACP_EPHEMERAL_CAPABILITY = "supported";
+      await writeFile(
+        join(cwd, "npx"),
+        '#!/bin/sh\nexec "$BUN_PATH" run "$FIXTURE_PATH"\n',
+        { mode: 0o755 },
+      );
+      codex.env.BUN_PATH = process.execPath;
+      codex.env.FIXTURE_PATH = join(
+        process.cwd(),
+        "test/fixtures/fake-acp-agent.ts",
+      );
+      const result = await new SubprocessAcpAgentManager(config, {
+        PATH: cwd,
+      }).runAgent(agentInput(cwd));
+      const events = readProtocolEvents(eventsPath);
+      if (adapter === "old pin" && requested) {
+        expect(result.status).toBe("failed");
+        expect(result.error?.detail).toContain("ephemeral");
+        expect(events).toEqual([]);
+      } else {
+        expect(result.status).toBe("completed");
+        expect(events[0]?.params._meta).toHaveProperty("kyosoReadOnly", true);
+        expect(events[0]?.params._meta?.codex).toEqual(
+          requested ? { ephemeral: true } : undefined,
+        );
+      }
+    },
+  );
+
+  test.each([undefined, false, true])(
+    "custom Codex ACP with ephemeral=%s",
+    async (ephemeral) => {
+      const cwd = await fakeWorkspace();
+      const eventsPath = join(cwd, "protocol-events.jsonl");
+      const config = fakeAcpConfig("happy", {
+        FAKE_ACP_PROTOCOL_EVENTS_FILE: eventsPath,
+        FAKE_ACP_EPHEMERAL_CAPABILITY: "supported",
+      });
+      config.agents.codex.ephemeral = ephemeral;
+      const result = await new SubprocessAcpAgentManager(config).runAgent(
+        agentInput(cwd),
+      );
+      expect(result.status).toBe("completed");
+      if (ephemeral)
+        await waitFor(() => readProtocolEvents(eventsPath).length === 2);
+      const events = readProtocolEvents(eventsPath);
+      expect(events.map((event) => event.method)).toEqual(
+        ephemeral ? ["session/new", "session/close"] : ["session/new"],
+      );
+      expect(events[0]?.params._meta).toEqual({
+        kyosoTraceId: "tr_acp_integration",
+        kyosoTool: "plan_review",
+        kyosoNetworkMode: "model_only",
+        kyosoReadOnly: true,
+        ...(ephemeral ? { codex: { ephemeral: true } } : {}),
+      });
+      if (ephemeral) expect(events[1]?.params.sessionId).toBe("fake-session");
+    },
+  );
+
+  test.each([
+    ["missing", undefined],
+    ["malformed", "malformed"],
+    ["non-empty object", "nonempty"],
+    ["array", "array"],
+  ] as const)(
+    "fails closed when ephemeral is requested with %s capability",
+    async (_label, capability) => {
+      const cwd = await fakeWorkspace();
+      const eventsPath = join(cwd, "protocol-events.jsonl");
+      const result = await new SubprocessAcpAgentManager(
+        fakeAcpConfig(
+          "happy",
+          {
+            ...(capability === undefined
+              ? {}
+              : { FAKE_ACP_EPHEMERAL_CAPABILITY: capability }),
+            FAKE_ACP_PROTOCOL_EVENTS_FILE: eventsPath,
+          },
+          { ephemeral: true },
+        ),
+      ).runAgent(agentInput(cwd));
+
+      expect(result.status).toBe("failed");
+      expect(readProtocolEvents(eventsPath)).toEqual([]);
+    },
+  );
+
+  test("does not retry an ephemeral session/new mismatch as persistent", async () => {
+    const cwd = await fakeWorkspace();
+    const eventsPath = join(cwd, "protocol-events.jsonl");
+    const result = await new SubprocessAcpAgentManager(
+      fakeAcpConfig(
+        "happy",
+        {
+          FAKE_ACP_EPHEMERAL_CAPABILITY: "supported",
+          FAKE_ACP_NEW_ERROR: "invalid_request",
+          FAKE_ACP_PROTOCOL_EVENTS_FILE: eventsPath,
+        },
+        { ephemeral: true },
+      ),
+    ).runAgent(agentInput(cwd));
+
+    expect(result.status).toBe("failed");
+    expect(result.error?.detail).toContain("ephemeral");
+    expect(readProtocolEvents(eventsPath).map((event) => event.method)).toEqual(
+      ["session/new"],
+    );
+  });
+
+  test.each([
+    ["happy", "normal"],
+    ["happy", "hang"],
+    ["happy", "disconnect"],
+    ["happy", "reject"],
+    ["retry_then_auth_error", "disconnect"],
+    ["retry_then_auth_error", "hang"],
+    ["chunked", "reject"],
+  ] as const)(
+    "preserves %s when ephemeral close mode is %s",
+    async (mode, closeMode) => {
+      const cwd = await fakeWorkspace();
+      const eventsPath = join(cwd, "protocol-events.jsonl");
+      const pidPath = join(cwd, "agent.pid");
+      const deadlineAtEpochMs = Date.now() + 1000;
+      const config = fakeAcpConfig(
+        mode,
+        {
+          FAKE_ACP_EPHEMERAL_CAPABILITY: "supported",
+          FAKE_ACP_CLOSE_MODE: closeMode,
+          FAKE_ACP_PROTOCOL_EVENTS_FILE: eventsPath,
+          FAKE_ACP_PID_FILE: pidPath,
+          ...(closeMode === "hang"
+            ? { FAKE_ACP_PROMPT_RELEASE_AT: String(deadlineAtEpochMs - 150) }
+            : {}),
+        },
+        { ephemeral: true },
+      );
+      const result = await new SubprocessAcpAgentManager(config).runAgent(
+        agentInput(cwd, {
+          deadlineAtEpochMs,
+          ...(mode === "chunked" ? { maxOutputBytes: 3 } : {}),
+        }),
+      );
+      if (mode === "happy") {
+        expect(result).toMatchObject({
+          status: "completed",
+          stopReason: "end_turn",
+          usage: { totalTokens: 20, inputTokens: 12, outputTokens: 8 },
+        });
+      } else if (mode === "chunked") {
+        expect(result).toMatchObject({
+          status: "failed",
+          error: { code: "AGENT_OUTPUT_LIMIT" },
+          rawText: "あ",
+        });
+      } else {
+        expect(result.status).toBe("failed");
+        expect(result.error?.code).toBe("AUTH_FAILED");
+        expect(result.error?.detail).toContain("Authentication failed");
+      }
+      const pid = Number(await readFile(pidPath, "utf8"));
+      await waitFor(() => !isProcessAlive(pid));
+      expect(
+        readProtocolEvents(eventsPath).map((event) => event.method),
+      ).toEqual(["session/new", "session/close"]);
+    },
+  );
+
   test("keeps advisory notices out of review text and byte counts", async () => {
     const result = await new SubprocessAcpAgentManager(
       fakeAcpConfig("notice_then_final"),
@@ -889,56 +1075,80 @@ describe("SubprocessAcpAgentManager ACP integration", () => {
     expect(result.warnings?.[0]).toContain("configId=reasoning_effort");
   });
 
-  test("times out hung ACP sessions and terminates the child process", async () => {
-    const cwd = await fakeWorkspace();
-    const pidPath = join(cwd, "fake-agent.pid");
-    const manager = new SubprocessAcpAgentManager(
-      fakeAcpConfig("hang", { FAKE_ACP_PID_FILE: pidPath }),
-    );
+  test.each([false, true])(
+    "times out hung ACP sessions and terminates the child process (ephemeral=%p)",
+    async (ephemeral) => {
+      const cwd = await fakeWorkspace();
+      const pidPath = join(cwd, "fake-agent.pid");
+      const manager = new SubprocessAcpAgentManager(
+        fakeAcpConfig(
+          "hang",
+          {
+            FAKE_ACP_PID_FILE: pidPath,
+            FAKE_ACP_EPHEMERAL_CAPABILITY: "supported",
+          },
+          { ephemeral },
+        ),
+      );
 
-    const result = await manager.runAgent(agentInput(cwd, { timeoutMs: 200 }));
-    const pid = Number(await readFile(pidPath, "utf8"));
+      const result = await manager.runAgent(
+        agentInput(cwd, { timeoutMs: 200 }),
+      );
+      const pid = Number(await readFile(pidPath, "utf8"));
 
-    expect(result.status).toBe("timeout");
-    expect(result.error?.code).toBe("AGENT_TIMEOUT");
-    expect(result.executionIdentity).toEqual({
-      providerRoute: "codex_default",
-      reportingStatus: "unknown",
-    });
-    await Bun.sleep(1_000);
-    expect(isProcessAlive(pid)).toBe(false);
-  });
+      expect(result.status).toBe("timeout");
+      expect(result.error?.code).toBe("AGENT_TIMEOUT");
+      expect(result.executionIdentity).toEqual({
+        providerRoute: "codex_default",
+        reportingStatus: "unknown",
+      });
+      await Bun.sleep(1_000);
+      expect(isProcessAlive(pid)).toBe(false);
+    },
+  );
 
-  test("cancels a hung ACP session and terminates its child process", async () => {
-    const cwd = await fakeWorkspace();
-    const pidPath = join(cwd, "cancelled-agent.pid");
-    const manager = new SubprocessAcpAgentManager(
-      fakeAcpConfig("hang", { FAKE_ACP_PID_FILE: pidPath }),
-    );
-    const controller = new AbortController();
-    const progress: AgentProgressEvent[] = [];
-    const result = manager.runAgent(
-      agentInput(cwd, {
-        signal: controller.signal,
-        heartbeatMs: 10,
-        onProgress: (event) => {
-          progress.push(event);
-        },
-      }),
-    );
+  test.each([false, true])(
+    "cancels a hung ACP session and terminates its child process (ephemeral=%p)",
+    async (ephemeral) => {
+      const cwd = await fakeWorkspace();
+      const pidPath = join(cwd, "cancelled-agent.pid");
+      const manager = new SubprocessAcpAgentManager(
+        fakeAcpConfig(
+          "hang",
+          {
+            FAKE_ACP_PID_FILE: pidPath,
+            FAKE_ACP_EPHEMERAL_CAPABILITY: "supported",
+          },
+          { ephemeral },
+        ),
+      );
+      const controller = new AbortController();
+      const progress: AgentProgressEvent[] = [];
+      const result = manager.runAgent(
+        agentInput(cwd, {
+          signal: controller.signal,
+          heartbeatMs: 10,
+          onProgress: (event) => {
+            progress.push(event);
+          },
+        }),
+      );
 
-    await waitFor(() => existsSync(pidPath));
-    await waitFor(() =>
-      progress.some((event) => event.type === "agent_waiting"),
-    );
-    controller.abort(new KyosoCancellationError("test cancellation"));
+      await waitFor(() => existsSync(pidPath));
+      await waitFor(() =>
+        progress.some((event) => event.type === "agent_waiting"),
+      );
+      controller.abort(new KyosoCancellationError("test cancellation"));
 
-    await expect(result).rejects.toMatchObject({ code: "REQUEST_CANCELLED" });
-    const pid = Number(await readFile(pidPath, "utf8"));
-    await Bun.sleep(250);
-    expect(isProcessAlive(pid)).toBe(false);
-    expect(progress.some((event) => event.type === "agent_waiting")).toBe(true);
-  });
+      await expect(result).rejects.toMatchObject({ code: "REQUEST_CANCELLED" });
+      const pid = Number(await readFile(pidPath, "utf8"));
+      await Bun.sleep(250);
+      expect(isProcessAlive(pid)).toBe(false);
+      expect(progress.some((event) => event.type === "agent_waiting")).toBe(
+        true,
+      );
+    },
+  );
 });
 
 type FakeAcpMode =
@@ -964,7 +1174,7 @@ type FakeAcpMode =
 function fakeAcpConfig(
   mode: FakeAcpMode,
   env: Record<string, string> = {},
-  options: { agent?: AgentName; effort?: string } = {},
+  options: { agent?: AgentName; effort?: string; ephemeral?: boolean } = {},
 ): KyosoConfig {
   const baseConfig = kyosoConfigSchema.parse(defaultConfig);
   const targetAgent = options.agent ?? "codex";
@@ -982,6 +1192,9 @@ function fakeAcpConfig(
           FAKE_ACP_MODE: mode,
           ...env,
         },
+        ...(targetAgent === "codex" && options.ephemeral !== undefined
+          ? { ephemeral: options.ephemeral }
+          : {}),
         ...(options.effort ? { effort: options.effort } : {}),
       },
       [otherAgent]: {
@@ -990,6 +1203,20 @@ function fakeAcpConfig(
       },
     },
   };
+}
+
+interface FakeAcpProtocolEvent {
+  method: string;
+  params: { _meta?: Record<string, unknown>; sessionId?: string };
+}
+
+function readProtocolEvents(path: string): FakeAcpProtocolEvent[] {
+  if (!existsSync(path)) return [];
+  return readFileSync(path, "utf8")
+    .trim()
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as FakeAcpProtocolEvent);
 }
 
 function openRouterAcpConfig(

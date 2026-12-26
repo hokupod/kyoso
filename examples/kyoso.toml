@@ -2,6 +2,11 @@
 defaultMode = "model_only"
 
 [agents.codex]
+# User-global config.toml only. Set ephemeral = false there to keep Codex
+# history, or ephemeral = true to require support from a custom adapter.
+# Project TOML and TypeScript config cannot set this option. Trusted TypeScript
+# config can run arbitrary code, so this does not guarantee that all data or
+# logs stay private.
 # Omit model to use the user's Codex default from ~/.codex/config.toml.
 # model = "gpt-5.5"
 #

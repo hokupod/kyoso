@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { readFile, realpath } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 import { Readable, Writable } from "node:stream";
+import { isDeepStrictEqual } from "node:util";
 import {
   client,
   methods,
@@ -9,6 +10,7 @@ import {
   PROTOCOL_VERSION,
   RequestError,
 } from "@agentclientprotocol/sdk/unstable";
+import { defaultConfig } from "../config/defaultConfig.js";
 import type { KyosoConfig } from "../config/schema.js";
 import type {
   AgentName,
@@ -39,6 +41,7 @@ import {
 import { parseCodexRetryUpdate } from "./codexRetryUpdate.js";
 import { normalizeAgentOutput, parseAgentOutputStrict } from "./normalize.js";
 
+const SESSION_CLOSE_TIMEOUT_MS = 250;
 const DEFAULT_PROGRESS_HEARTBEAT_MS = 15_000;
 const ACTIVITY_PROGRESS_THROTTLE_MS = 3_000;
 
@@ -107,6 +110,8 @@ export class SubprocessAcpAgentManager extends BaseAcpAgentManager {
         input,
         launchContext.env,
         launchContext.executionIdentity,
+        input.agent === "codex" &&
+          useEphemeralSession(this.config.agents.codex),
       );
     } catch (error) {
       if (error instanceof KyosoCancellationError) throw error;
@@ -133,6 +138,7 @@ async function runSubprocessAgent(
   input: AgentRunInput,
   env: NodeJS.ProcessEnv,
   launchExecutionIdentity: ModelExecutionIdentity,
+  ephemeral: boolean,
 ): Promise<AgentRunResult> {
   throwIfAborted(input.signal);
   const startedAt = new Date().toISOString();
@@ -259,16 +265,26 @@ async function runSubprocessAgent(
       });
     });
 
-    runAcpClientWorkflow(
+    // connectWith can reject on transport EOF during close, after the turn settled.
+    const review = Promise.withResolvers<AcpWorkflowResult>();
+    void runAcpClientWorkflow(
       child,
       input,
       abortController,
       resolveEffortConfigOption(agent, agentConfig.effort),
+      ephemeral,
       launchExecutionIdentity,
       (cancel) => {
         cancelSession = cancel;
       },
+      review,
     )
+      .catch(review.reject)
+      .finally(() => {
+        void terminate();
+      });
+
+    void review.promise
       .then(
         ({
           rawText,
@@ -429,9 +445,6 @@ async function runSubprocessAgent(
               ? { code: "AGENT_MODE_UNAVAILABLE", message: error.message }
               : buildAgentFailure(failureText, "Agent process failed."),
         });
-      })
-      .finally(() => {
-        void terminate();
       });
 
     child.on("close", (code) => {
@@ -450,14 +463,7 @@ async function runSubprocessAgent(
   });
 }
 
-async function runAcpClientWorkflow(
-  child: ReturnType<typeof spawn>,
-  input: AgentRunInput,
-  abortController: AbortController,
-  configOption: { configId: string; value: string } | undefined,
-  launchExecutionIdentity: ModelExecutionIdentity,
-  onSessionReady: (cancel: () => void) => void,
-): Promise<{
+type AcpWorkflowResult = {
   rawText: string;
   warnings: string[];
   usage?: ModelTokenUsage;
@@ -471,7 +477,23 @@ async function runAcpClientWorkflow(
   lastAcpUpdateAt?: string;
   stopReason: string;
   executionIdentity: ModelExecutionIdentity;
-}> {
+};
+
+type AcpWorkflowResolvers = {
+  resolve: (result: AcpWorkflowResult) => void;
+  reject: (reason?: unknown) => void;
+};
+
+async function runAcpClientWorkflow(
+  child: ReturnType<typeof spawn>,
+  input: AgentRunInput,
+  abortController: AbortController,
+  configOption: { configId: string; value: string } | undefined,
+  ephemeral: boolean,
+  launchExecutionIdentity: ModelExecutionIdentity,
+  onSessionReady: (cancel: () => void) => void,
+  review: AcpWorkflowResolvers,
+): Promise<void> {
   if (!child.stdin || !child.stdout) {
     throw new Error("Agent process did not expose stdio streams.");
   }
@@ -517,7 +539,7 @@ async function runAcpClientWorkflow(
     .onRequest(methods.client.terminal.kill, () => ({}));
 
   return app.connectWith(stream, async (ctx) => {
-    await ctx.request(methods.agent.initialize, {
+    const initializeResponse = await ctx.request(methods.agent.initialize, {
       protocolVersion: PROTOCOL_VERSION,
       clientCapabilities: {
         fs: {
@@ -528,6 +550,18 @@ async function runAcpClientWorkflow(
       },
     });
 
+    const capabilities =
+      initializeResponse.agentCapabilities?.sessionCapabilities;
+    if (ephemeral) {
+      const marker = capabilities?._meta?.ephemeral;
+      if (!isRecord(marker) || Object.keys(marker).length !== 0) {
+        throw new Error(
+          "Codex ACP ephemeral sessions require sessionCapabilities._meta.ephemeral = {}.",
+        );
+      }
+    }
+
+    let closeSession: (() => Promise<unknown>) | undefined;
     return ctx
       .buildSession({
         cwd: input.workspaceDir,
@@ -537,9 +571,25 @@ async function runAcpClientWorkflow(
           kyosoTool: input.tool,
           kyosoNetworkMode: input.networkMode,
           kyosoReadOnly: true,
+          ...(ephemeral ? { codex: { ephemeral: true } } : {}),
         },
       })
       .withSession(async (session) => {
+        if (ephemeral && capabilities?.close) {
+          closeSession = () =>
+            ctx.request(
+              methods.agent.session.close,
+              {
+                sessionId: session.sessionId,
+              },
+              {
+                cancellationSignal: AbortSignal.timeout(
+                  SESSION_CLOSE_TIMEOUT_MS,
+                ),
+                stopWaitingOnCancel: true,
+              },
+            );
+        }
         const cancelSession = (): void => {
           void ctx
             .notify(methods.agent.session.cancel, {
@@ -841,8 +891,19 @@ async function runAcpClientWorkflow(
           stopHeartbeat();
           input.signal?.removeEventListener("abort", stopHeartbeat);
         }
-      });
+      })
+      .then(review.resolve, review.reject)
+      .finally(() => closeSession?.().catch(() => undefined));
   });
+}
+
+function useEphemeralSession(config: KyosoConfig["agents"]["codex"]): boolean {
+  if (config.ephemeral !== undefined) return config.ephemeral;
+  const builtin = defaultConfig.agents?.codex;
+  return (
+    config.command === builtin?.command &&
+    isDeepStrictEqual(config.args, builtin.args)
+  );
 }
 
 function utf8Prefix(input: string, maxBytes: number): string {

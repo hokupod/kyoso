@@ -56,6 +56,7 @@ const codexAgentSchema = baseAgentSchema
     provider: z
       .enum([CODEX_OPENROUTER_PROVIDER, CODEX_DEFAULT_PROVIDER])
       .optional(),
+    ephemeral: z.boolean().optional(),
     allowProjectProvider: z
       .array(
         z.string().min(1).refine(isAbsolute, {
@@ -228,6 +229,7 @@ function agentConfigLeafPaths(agent: "codex" | "claude"): string[] {
   if (agent === "codex") {
     paths.push(
       "agents.codex.provider",
+      "agents.codex.ephemeral",
       "agents.codex.allowProjectProvider",
       "agents.codex.openRouter.streamIdleTimeoutMs",
       "agents.codex.openRouter.streamIdleTimeoutS",

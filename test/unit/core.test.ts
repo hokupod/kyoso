@@ -536,6 +536,70 @@ maxTotalWallTimeS = 6
     expect(loaded.config).not.toHaveProperty("agents.codex.timeoutS");
   });
 
+  test("only the user config can choose Codex history retention", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "kyoso-history-"));
+    const env = { XDG_CONFIG_HOME: join(cwd, "xdg") };
+    const dir = join(env.XDG_CONFIG_HOME, "kyoso");
+    await mkdir(dir, { recursive: true });
+    const file = join(dir, "config.toml");
+    await writeFile(file, "[agents.codex]\nephemeral = true");
+    const loaded = await loadConfig({ cwd, env });
+    expect(loaded.config.agents.codex.ephemeral).toBe(true);
+    expect(loaded.warnings).toEqual([]);
+    await writeFile(
+      join(cwd, "kyoso.toml"),
+      "[agents.codex]\nephemeral = false",
+    );
+    await expect(loadConfig({ cwd, env })).rejects.toThrow(
+      "agents.codex.ephemeral",
+    );
+    await writeFile(file, '[agents.codex]\nephemeral = "true"');
+    await expect(loadConfig({ cwd: dir, env })).rejects.toThrow("ephemeral");
+  });
+
+  test("trusted TypeScript cannot select Codex history retention", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "kyoso-history-ts-"));
+    const env = { XDG_CONFIG_HOME: join(cwd, "xdg") };
+    const dir = join(env.XDG_CONFIG_HOME, "kyoso");
+    await mkdir(dir, { recursive: true });
+    const file = join(dir, "config.toml");
+    const project = join(cwd, "kyoso.config.ts");
+    const options = {
+      cwd,
+      env,
+      trustStorePath: join(cwd, "trusted-configs.json"),
+      trustConfig: true,
+    };
+    for (const ephemeral of [false, true]) {
+      await writeFile(
+        project,
+        `export default { agents: { codex: { ephemeral: ${ephemeral} } } };`,
+      );
+      await expect(
+        loadConfig({
+          ...options,
+          env: { XDG_CONFIG_HOME: join(cwd, "empty") },
+        }),
+      ).rejects.toThrow("agents.codex.ephemeral");
+      await writeFile(file, `[agents.codex]\nephemeral = ${!ephemeral}`);
+      await expect(loadConfig(options)).rejects.toThrow(
+        "agents.codex.ephemeral",
+      );
+    }
+
+    await writeFile(
+      project,
+      `export default { agents: { codex: { command: "bunx", args: ["codex-acp"], env: { CUSTOM_ADAPTER_SETTING: "kept" } } } };`,
+    );
+    const legacyTs = await loadConfig(options);
+    expect(legacyTs.config.agents.codex.ephemeral).toBe(false);
+    expect(legacyTs.config.agents.codex.command).toBe("bunx");
+    expect(legacyTs.config.agents.codex.args).toEqual(["codex-acp"]);
+    expect(legacyTs.config.agents.codex.env.CUSTOM_ADAPTER_SETTING).toBe(
+      "kept",
+    );
+  });
+
   test("preserves config layer precedence across seconds and milliseconds", async () => {
     const cwd = await mkdtemp(join(tmpdir(), "kyoso-layered-seconds-"));
     const configHome = join(cwd, "xdg");

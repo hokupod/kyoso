@@ -5,14 +5,14 @@
   },
   "metadata": {
     "description": "Kyoso plugin marketplace for Claude Code",
-    "version": "0.7.37"
+    "version": "0.7.38"
   },
   "plugins": [
     {
       "name": "kyoso",
       "source": "./plugins/kyoso",
       "description": "Multi-agent plan, security, and diff review through Codex and Claude.",
-      "version": "0.7.37",
+      "version": "0.7.38",
       "author": {
         "name": "hokupod"
       },

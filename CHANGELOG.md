@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-26
+
+### Changed
+
+- Use ephemeral sessions by default for one-off reviews with the built-in
+  Codex adapter (#253). To keep session history, set `ephemeral = false`
+  under `[agents.codex]` in your user-global `config.toml`. Project
+  `kyoso.toml` and trusted `kyoso.config.ts` cannot set this option.
+- Keep the existing behavior for custom commands and older adapter pins
+  unless you set `ephemeral = true`. In ephemeral mode, Kyoso stops before
+  session creation if the ACP v1 capability is missing or invalid. It never
+  retries a rejected request as persistent. Session cleanup failures leave
+  the review result intact.
+- Update the ACP SDK to `2.16.0` and handle prompt responses with or without
+  token usage. Update the default Codex ACP adapter to `2.17.0` and the
+  Claude ACP adapter to `0.119.2`.
+- Update Safe Chain to `1.5.32`.
+- Keep both Marketplace plugins at `0.7.37` with MCP and Skill fallbacks
+  pinned to the published `@kyo-so/cli@0.17.3`.
+
 ## [0.17.3] - 2026-12-23
 
 ### Changed

@@ -371,6 +371,27 @@ const app = agent({ name: "kyoso-fake-acp-agent" })
         },
       },
     });
+    if (mode === "usage_compat") {
+      await ctx.client.notify(methods.client.session.update, {
+        sessionId: ctx.params.sessionId,
+        update: {
+          sessionUpdate: "token_usage",
+          usage: { totalTokens: 20 },
+        },
+      });
+      await ctx.client.notify(methods.client.session.update, {
+        sessionId: ctx.params.sessionId,
+        update: {
+          sessionUpdate: "usage_update",
+          used: 999,
+          size: 1000,
+          cumulativeUsage: { totalTokens: 999 },
+        },
+      });
+      const raw = process.env.FAKE_ACP_USAGE;
+      const usage: unknown = raw === undefined ? undefined : JSON.parse(raw);
+      return { stopReason: "end_turn", usage };
+    }
     return {
       stopReason: terminalStopReason(mode),
       usage: fakeUsage(),

@@ -374,6 +374,48 @@ describe("SubprocessAcpAgentManager ACP integration", () => {
     expect(isProcessAlive(pid)).toBe(false);
   });
 
+  const cached = {
+    totalTokens: 20,
+    inputTokens: 12,
+    outputTokens: 8,
+    cachedReadTokens: 3,
+    cachedWriteTokens: 2,
+  };
+  const zero = { totalTokens: 0, inputTokens: 0, outputTokens: 0 };
+  for (const [name, usage, expected] of [
+    ["cached", cached, cached],
+    ["missing", undefined, undefined],
+    ["null", null, undefined],
+    [
+      "invalid",
+      { totalTokens: -1, inputTokens: "12", outputTokens: 1.5 },
+      undefined,
+    ],
+    [
+      "mixed",
+      {
+        totalTokens: 20,
+        inputTokens: -1,
+        outputTokens: 8,
+        cachedReadTokens: "3",
+      },
+      { totalTokens: 20, outputTokens: 8 },
+    ],
+    ["zero", zero, zero],
+  ] as const) {
+    test(`normalizes ${name} prompt usage without counting session updates`, async () => {
+      const config = fakeAcpConfig(
+        "usage_compat",
+        usage === undefined ? {} : { FAKE_ACP_USAGE: JSON.stringify(usage) },
+      );
+      const result = await new SubprocessAcpAgentManager(config).runAgent(
+        agentInput(await fakeWorkspace()),
+      );
+      expect(result.status).toBe("completed");
+      expect(result.usage).toEqual(expected);
+    });
+  }
+
   test("counts streamed thought text without retaining it as raw agent output", async () => {
     const cwd = await fakeWorkspace();
     const manager = new SubprocessAcpAgentManager(
@@ -916,6 +958,7 @@ type FakeAcpMode =
   | "retry_twice_then_final"
   | "retry_then_unknown_final"
   | "retry_then_overflow"
+  | "usage_compat"
   | "oversized_ndjson_line";
 
 function fakeAcpConfig(

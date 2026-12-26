@@ -344,6 +344,10 @@ CODEX_CONFIG = '{"model":"gpt-5.5"}'
 
 ### Agents
 
+The built-in Codex reviewer uses [ephemeral sessions](https://github.com/agentclientprotocol/codex-acp/blob/v2.17.0/docs/ephemeral-sessions.md). Set `ephemeral = false` under `[agents.codex]` in your user-global `config.toml` to keep session history. If you change the pinned command or arguments, Kyoso keeps the adapter's existing behavior unless you set `ephemeral = true`. With ephemeral mode active, a missing or invalid ACP v1 capability stops the review before session creation. Kyoso never retries a rejected request as persistent.
+
+This setting only controls Codex session history. Kyoso audit traces, provider logs, and files created by tools can remain. Claude is unaffected.
+
 Agent keys: `agents.<codex|claude>.<enabled|model|effort|role|timeoutS>`. The legacy-compatible `timeoutMs` input remains accepted. Codex also supports `agents.codex.provider`: `"openrouter"` selects the external provider, while `"default"` resets an inherited OpenRouter selection to normal Codex behavior; Claude has no provider setting. `agents.codex.openRouter.streamIdleTimeoutS`, `streamMaxRetries`, and `requestMaxRetries` configure the selected OpenRouter transport only; `streamIdleTimeoutMs` remains accepted. Selecting the provider or changing that retry policy from a project requires the global-config-only `agents.codex.allowProjectProvider` allowlist; see [Codex OpenRouter project opt-in](#codex-openrouter-project-opt-in) for the full rules. The `command`, `args`, and `env` keys are also global-config-only (see [Files and precedence](#files-and-precedence)).
 
 Omit `agents.<name>.model` or `agents.<name>.effort` to use each agent's own default. Codex uses the local Codex config, such as `~/.codex/config.toml` (or `$CODEX_HOME/config.toml` when `CODEX_HOME` is set); Claude uses the adapter default.

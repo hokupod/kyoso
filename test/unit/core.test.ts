@@ -536,6 +536,27 @@ maxTotalWallTimeS = 6
     expect(loaded.config).not.toHaveProperty("agents.codex.timeoutS");
   });
 
+  test("only the user config can choose Codex history retention", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "kyoso-history-"));
+    const env = { XDG_CONFIG_HOME: join(cwd, "xdg") };
+    const dir = join(env.XDG_CONFIG_HOME, "kyoso");
+    await mkdir(dir, { recursive: true });
+    const file = join(dir, "config.toml");
+    await writeFile(file, "[agents.codex]\nephemeral = true");
+    const loaded = await loadConfig({ cwd, env });
+    expect(loaded.config.agents.codex.ephemeral).toBe(true);
+    expect(loaded.warnings).toEqual([]);
+    await writeFile(
+      join(cwd, "kyoso.toml"),
+      "[agents.codex]\nephemeral = false",
+    );
+    await expect(loadConfig({ cwd, env })).rejects.toThrow(
+      "agents.codex.ephemeral",
+    );
+    await writeFile(file, '[agents.codex]\nephemeral = "true"');
+    await expect(loadConfig({ cwd: dir, env })).rejects.toThrow("ephemeral");
+  });
+
   test("preserves config layer precedence across seconds and milliseconds", async () => {
     const cwd = await mkdtemp(join(tmpdir(), "kyoso-layered-seconds-"));
     const configHome = join(cwd, "xdg");

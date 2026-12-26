@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SubprocessAcpAgentManager } from "../../src/acp/AcpAgentProcess.js";
@@ -38,50 +38,36 @@ const validOpinion = {
   openQuestions: [],
 };
 const validOpinionText = JSON.stringify(validOpinion);
+const mockReviewModel = "openai/gpt-5.4";
 
 describe("Codex ACP mock Responses SSE integration", () => {
-  testIf(
-    "completes one real Codex ACP request against a complete Responses stream",
-    async () => {
-      const tempDir = await mkdtemp(join(tmpdir(), "kyoso-codex-acp-sse-"));
-      const logDir = join(tempDir, "app-server-logs");
-      const mock = await startMockResponsesServer([
-        { kind: "complete", text: validOpinionText },
-      ]);
-      try {
-        await mkdir(join(tempDir, "codex-home"), { recursive: true });
-        const manager = new SubprocessAcpAgentManager(
-          mockSseConfig(logDir),
-          mockSseParentEnv(tempDir),
-          { openRouterBaseUrlForTest: mock.baseUrl },
+  for (const ephemeral of [undefined, false]) {
+    testIf(
+      `Codex ACP saves a transcript only for persistent reviews (ephemeral=${ephemeral})`,
+      async () => {
+        const scenario = await runMockSseScenario({
+          script: [{ kind: "complete", text: validOpinionText }],
+          openRouter: {},
+          ephemeral,
+        });
+        expectCompleted("session history", scenario);
+        const reviewRequests = scenario.requests.filter(
+          ({ body }) =>
+            typeof body === "object" &&
+            body !== null &&
+            "model" in body &&
+            body.model === mockReviewModel,
         );
-        const result = await manager.runAgent(agentInput(tempDir));
-
-        if (result.status !== "completed") {
-          throw new Error(
-            `Codex ACP mock SSE happy path failed: ${JSON.stringify({
-              result,
-              appServerLog: await readAppServerLog(logDir),
-            })}`,
-          );
+        expect(reviewRequests).toHaveLength(1);
+        if (ephemeral === undefined) {
+          expect(scenario.requests).toHaveLength(1);
         }
-        if (mock.requests.length !== 1) {
-          throw new Error(
-            `Codex ACP mock SSE expected one request: ${JSON.stringify({
-              requests: mock.requests,
-              appServerLog: await readAppServerLog(logDir),
-              result,
-            })}`,
-          );
-        }
-        expect(result.rawText).toBe(validOpinionText);
-      } finally {
-        await mock.close();
-        await rm(tempDir, { recursive: true, force: true });
-      }
-    },
-    60_000,
-  );
+        expect(scenario.result.rawText).toBe(validOpinionText);
+        expect(scenario.transcripts).toHaveLength(ephemeral === false ? 1 : 0);
+      },
+      60_000,
+    );
+  }
 
   testIf(
     "retries an early stream close in the same ACP session",
@@ -253,9 +239,11 @@ type MockSseScenario = {
   requests: Array<{ at: number; body: unknown }>;
   progress: AgentProgressEvent[];
   appServerLog?: string;
+  transcripts: string[];
 };
 
 type MockSseScenarioOptions = {
+  ephemeral?: boolean;
   script: MockAttemptScript[];
   openRouter: KyosoConfig["agents"]["codex"]["openRouter"];
   timeoutMs?: number;
@@ -271,8 +259,10 @@ async function runMockSseScenario(
     mock = await startMockResponsesServer(options.script);
     await mkdir(join(tempDir, "codex-home"), { recursive: true });
     const progress: AgentProgressEvent[] = [];
+    const config = mockSseConfig(logDir, options.openRouter);
+    config.agents.codex.ephemeral = options.ephemeral;
     const manager = new SubprocessAcpAgentManager(
-      mockSseConfig(logDir, options.openRouter),
+      config,
       mockSseParentEnv(tempDir),
       { openRouterBaseUrlForTest: mock.baseUrl },
     );
@@ -281,6 +271,11 @@ async function runMockSseScenario(
     );
     return {
       result,
+      transcripts: (
+        await readdir(join(tempDir, "codex-home"), { recursive: true })
+      ).filter(
+        (file) => file.endsWith(".jsonl") && file.startsWith("sessions/"),
+      ),
       requests: [...mock.requests],
       progress,
       appServerLog: await readAppServerLog(logDir),
@@ -365,7 +360,7 @@ function mockSseConfig(
       codex: {
         ...baseConfig.agents.codex,
         provider: "openrouter",
-        model: "openai/gpt-5.4",
+        model: mockReviewModel,
         env: {
           ...baseConfig.agents.codex.env,
           APP_SERVER_LOGS: appServerLogDir,

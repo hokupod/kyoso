@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { readFile, realpath } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 import { Readable, Writable } from "node:stream";
+import { isDeepStrictEqual } from "node:util";
 import {
   client,
   methods,
@@ -9,6 +10,7 @@ import {
   PROTOCOL_VERSION,
   RequestError,
 } from "@agentclientprotocol/sdk/unstable";
+import { defaultConfig } from "../config/defaultConfig.js";
 import type { KyosoConfig } from "../config/schema.js";
 import type {
   AgentName,
@@ -107,6 +109,8 @@ export class SubprocessAcpAgentManager extends BaseAcpAgentManager {
         input,
         launchContext.env,
         launchContext.executionIdentity,
+        input.agent === "codex" &&
+          useEphemeralSession(this.config.agents.codex),
       );
     } catch (error) {
       if (error instanceof KyosoCancellationError) throw error;
@@ -133,6 +137,7 @@ async function runSubprocessAgent(
   input: AgentRunInput,
   env: NodeJS.ProcessEnv,
   launchExecutionIdentity: ModelExecutionIdentity,
+  ephemeral: boolean,
 ): Promise<AgentRunResult> {
   throwIfAborted(input.signal);
   const startedAt = new Date().toISOString();
@@ -264,6 +269,7 @@ async function runSubprocessAgent(
       input,
       abortController,
       resolveEffortConfigOption(agent, agentConfig.effort),
+      ephemeral,
       launchExecutionIdentity,
       (cancel) => {
         cancelSession = cancel;
@@ -455,6 +461,7 @@ async function runAcpClientWorkflow(
   input: AgentRunInput,
   abortController: AbortController,
   configOption: { configId: string; value: string } | undefined,
+  ephemeral: boolean,
   launchExecutionIdentity: ModelExecutionIdentity,
   onSessionReady: (cancel: () => void) => void,
 ): Promise<{
@@ -517,7 +524,7 @@ async function runAcpClientWorkflow(
     .onRequest(methods.client.terminal.kill, () => ({}));
 
   return app.connectWith(stream, async (ctx) => {
-    await ctx.request(methods.agent.initialize, {
+    const initializeResponse = await ctx.request(methods.agent.initialize, {
       protocolVersion: PROTOCOL_VERSION,
       clientCapabilities: {
         fs: {
@@ -528,6 +535,18 @@ async function runAcpClientWorkflow(
       },
     });
 
+    const capabilities =
+      initializeResponse.agentCapabilities?.sessionCapabilities;
+    if (ephemeral) {
+      const marker = capabilities?._meta?.ephemeral;
+      if (!isRecord(marker) || Object.keys(marker).length !== 0) {
+        throw new Error(
+          "Codex ACP ephemeral sessions require sessionCapabilities._meta.ephemeral = {}.",
+        );
+      }
+    }
+
+    let closeSession: (() => Promise<unknown>) | undefined;
     return ctx
       .buildSession({
         cwd: input.workspaceDir,
@@ -537,9 +556,20 @@ async function runAcpClientWorkflow(
           kyosoTool: input.tool,
           kyosoNetworkMode: input.networkMode,
           kyosoReadOnly: true,
+          ...(ephemeral ? { codex: { ephemeral: true } } : {}),
         },
       })
       .withSession(async (session) => {
+        if (ephemeral && capabilities?.close) {
+          closeSession = () =>
+            ctx.request(
+              methods.agent.session.close,
+              {
+                sessionId: session.sessionId,
+              },
+              { cancellationSignal: abortController.signal },
+            );
+        }
         const cancelSession = (): void => {
           void ctx
             .notify(methods.agent.session.cancel, {
@@ -841,8 +871,18 @@ async function runAcpClientWorkflow(
           stopHeartbeat();
           input.signal?.removeEventListener("abort", stopHeartbeat);
         }
-      });
+      })
+      .finally(() => closeSession?.().catch(() => undefined));
   });
+}
+
+function useEphemeralSession(config: KyosoConfig["agents"]["codex"]): boolean {
+  if (config.ephemeral !== undefined) return config.ephemeral;
+  const builtin = defaultConfig.agents?.codex;
+  return (
+    config.command === builtin?.command &&
+    isDeepStrictEqual(config.args, builtin.args)
+  );
 }
 
 function utf8Prefix(input: string, maxBytes: number): string {

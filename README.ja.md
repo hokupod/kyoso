@@ -331,6 +331,10 @@ CODEX_CONFIG = '{"model":"gpt-5.5"}'
 
 ### Agents
 
+組み込みの Codex レビューは[一時セッション](https://github.com/agentclientprotocol/codex-acp/blob/v2.17.0/docs/ephemeral-sessions.md)を使います。履歴を残すにはユーザー共通の `config.toml` の `[agents.codex]` に `ephemeral = false` を指定します。起動コマンドや引数を既定値から変更した場合は、`ephemeral = true` を指定したときだけ一時セッションを要求します。要求時に ACP v1 の対応宣言が欠落または不正なら、セッション作成前に失敗します。要求を拒否されても永続セッションで再試行しません。
+
+対象は Codex のセッション履歴のみです。Kyoso の監査記録、プロバイダーのログ、ツールの生成ファイルは残る場合があります。Claude の動作は変わりません。
+
 Agent keys: `agents.<codex|claude>.<enabled|model|effort|role|timeoutS>`。legacy-compatibleな`timeoutMs` inputも引き続き受理します。Codexには`agents.codex.provider`もあり、`"openrouter"`はexternal providerを選択し、`"default"`は継承したOpenRouter選択を通常のCodex behaviorへ戻します。Claudeにprovider設定はありません。`agents.codex.openRouter.streamIdleTimeoutS`、`streamMaxRetries`、`requestMaxRetries`は、選択したOpenRouter transportだけを設定し、`streamIdleTimeoutMs`も引き続き受理します。projectから`provider`を選択、またはそのretry policyを変更するには、global config専用の`agents.codex.allowProjectProvider` allowlistが必要です。詳細な規則は [Codex の OpenRouter project opt-in](#codex-の-openrouter-project-opt-in) を参照してください。`command` / `args` / `env`もglobal config専用です([Files and precedence](#files-and-precedence) を参照)。
 
 `agents.<name>.model` または `agents.<name>.effort` を省略すると、各 agent 独自の default を使用します。Codex は `~/.codex/config.toml`（`CODEX_HOME`を設定している場合は`$CODEX_HOME/config.toml`）などの local Codex config を使用し、Claude は adapter default を使用します。

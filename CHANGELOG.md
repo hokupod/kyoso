@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-28
+
+### Changed
+
+- Update the ACP SDK to `2.16.1` (#259) and the default Codex ACP adapter
+  to `2.18.0` (#260).
+- Keep both Marketplace plugins at `0.7.38` with MCP and Skill fallbacks
+  pinned to the published `@kyo-so/cli@0.18.0` (#258).
+
 ## [0.18.0] - 2026-12-26
 
 ### Changed

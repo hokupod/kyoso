@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.2] - 2026-12-30
+
+### Changed
+
+- Update the default Claude ACP adapter from `0.119.2` to `0.120.1` (#264).
+- Keep both Marketplace plugins at `0.7.39` with MCP and Skill fallbacks
+  pinned to the published `@kyo-so/cli@0.18.1` (#263).
+
 ## [0.18.1] - 2026-12-28
 
 ### Changed

@@ -36,7 +36,7 @@ const promotionWorkflowRelativePath = ".github/workflows/plugin-promotion.yml";
 const promotionCheckout =
   "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"; // v7
 const promotionSetupNode =
-  "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1"; // v7
+  "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce"; // v7
 const promotionWorkflowPullRequestPaths = [
   ".agents/plugins/**",
   ".agents/skills/kyoso-review/**",
